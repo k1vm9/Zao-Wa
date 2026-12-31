@@ -171,6 +171,8 @@ async function pair(sock) {
                 console.log("\n=== WhatsApp device linking (QR) ===");
                 console.log("In WhatsApp: Linked devices > Link a device > scan the QR code below.");
                 console.log("Keep this code private.\n");
+            } else {
+                console.log("\n=== WhatsApp QR updated — scan the latest QR below ===");
             }
             if (qrcode?.generate) {
                 try {
