@@ -383,9 +383,9 @@ process.on("uncaughtException", async (e) => {
 });
 
 process.on("unhandledRejection", async (e) => {
-    global.logger.error({ error: e?.message, stack: e?.stack }, "Unhandled");
-    await shutdown("unhandledRejection");
-    process.exit(1);
+    // Transient async failures (e.g. a rejected send) must not kill the bot:
+    // log and keep running. Fatal sync exceptions still go through shutdown.
+    global.logger.error({ error: e?.message, stack: e?.stack }, "Unhandled rejection (continuing)");
 });
 
 LIORA().catch(async (e) => {

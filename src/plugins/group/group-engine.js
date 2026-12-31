@@ -14,6 +14,7 @@ import {
 } from "#lib/zao-engine.js";
 
 let handler = async (m, { sock, text, usedPrefix }) => {
+    attachObserver(sock);
     const chatId = m.chat;
     const parsed = parseEngineArgs(text || "", usedPrefix);
 
@@ -79,8 +80,25 @@ handler.all = async function (m) {
     engineManager.observe(m);
 };
 
+const observedSockets = new WeakSet();
+
+function attachObserver(sock) {
+    if (!sock?.ev?.on || observedSockets.has(sock)) return;
+    observedSockets.add(sock);
+    sock.ev.on("messages.upsert", ({ messages }) => {
+        for (const m of messages || []) {
+            try {
+                engineManager.observe(m);
+            } catch {}
+        }
+    });
+}
+
 handler.init = async () => {
-    if (global.sock) engineManager.restore(global.sock);
+    if (global.sock) {
+        attachObserver(global.sock);
+        engineManager.restore(global.sock);
+    }
 };
 
 handler.cleanup = async () => {

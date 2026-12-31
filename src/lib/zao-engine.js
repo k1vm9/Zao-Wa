@@ -340,14 +340,17 @@ class EngineManager {
 
     observe(m) {
         if (!m) return;
-        const key = String(m.chat || "");
+        const key = String(m.chat || m.key?.remoteJid || "");
         const state = this.states.get(key);
         if (!state?.enabled) return;
-        if (m.fromMe) {
+        const fromMe = m.fromMe ?? m.key?.fromMe;
+        if (fromMe) {
             // On WhatsApp the bot and owner share one account: the owner's
             // own messages arrive as fromMe. Count them as human activity
             // unless they are the engine's own automated sends.
-            const text = String(m.text || "").trim();
+            const text = String(
+                m.text || m.message?.conversation || m.message?.extendedTextMessage?.text || ""
+            ).trim();
             if (
                 !text ||
                 text === String(state.message || "").trim() ||
