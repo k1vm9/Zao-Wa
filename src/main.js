@@ -143,34 +143,46 @@ const logger = () => {
 
 const pairingRequested = new WeakSet();
 
-async function pair(sock, phoneNumber) {
+async function pair(sock) {
     if (!sock || pairingRequested.has(sock)) return;
     pairingRequested.add(sock);
     try {
         if (sock.user) return;
-        // Rate guard (learned from DN Black-Mahura): WhatsApp quota-limits
-        // link-code requests (429 rate-overlimit). Persist attempt times and
-        // refuse to burn quota: at most 8 requests/hour, 30s apart. Reuse the
-        // previously issued code (same ephemeral keypair in creds) so a code
-        // already printed to the user stays valid across reconnects.
-        const section = zaoSection("pairing");
-        const now = Date.now();
-        section.attempts = (Array.isArray(section.attempts) ? section.attempts : []).filter(
-            (t) => now - t < 3600_000
-        );
-        const lastAt = section.attempts.at(-1) || 0;
-        if (section.attempts.length >= 8 || now - lastAt < 30000) {
-            console.log(
-                "\n[PAIRING] Skipped: pairing-code rate-limit guard (too many recent attempts). Wait before retrying.\n"
-            );
-            return;
-        }
-        section.attempts.push(now);
-        saveZaoStore();
 
-        // Wait until WhatsApp has accepted the registration handshake (first QR
-        // issued). requestPairingCode() sets creds.me, which would corrupt the
-        // in-flight handshake and make the server terminate the connection.
+        let qrcode = null;
+        try {
+            qrcode = (await import("qrcode-terminal")).default;
+        } catch {}
+
+        let lastQr = "";
+        let announced = false;
+        const onUpdate = (update) => {
+            if (sock.user) {
+                try {
+                    sock.ev?.off?.("connection.update", onUpdate);
+                } catch {}
+                return;
+            }
+            const qr = update?.qr;
+            if (!qr || qr === lastQr) return;
+            lastQr = qr;
+            if (!announced) {
+                announced = true;
+                console.log("\n=== WhatsApp device linking (QR) ===");
+                console.log("In WhatsApp: Linked devices > Link a device > scan the QR code below.");
+                console.log("Keep this code private.\n");
+            }
+            if (qrcode?.generate) {
+                try {
+                    qrcode.generate(qr, { small: true });
+                } catch {}
+            } else {
+                console.log(`QR: ${qr}`);
+            }
+        };
+        if (sock?.ev?.on) sock.ev.on("connection.update", onUpdate);
+
+        // Wait until WhatsApp has accepted the registration handshake (first QR issued).
         if (sock?.waitForConnectionUpdate) {
             try {
                 await sock.waitForConnectionUpdate((update) => !!update?.qr, 30000);
@@ -181,21 +193,9 @@ async function pair(sock, phoneNumber) {
             await sock.waitForSocketOpen();
             await new Promise((resolve) => setTimeout(resolve, 3000));
         }
-        const existingCode = sock.authState?.creds?.pairingCode;
-        const reusable =
-            typeof existingCode === "string" && existingCode.length === 8 ? existingCode : undefined;
-        const code = reusable
-            ? await sock.requestPairingCode(phoneNumber, reusable)
-            : await sock.requestPairingCode(phoneNumber);
-        const formattedCode = code?.match(/.{1,4}/g)?.join("-") || code;
-
-        console.log("\n=== WhatsApp device linking ===");
-        console.log(`WhatsApp pairing code: ${formattedCode}`);
-        console.log("In WhatsApp: Linked devices > Link a device > Link with phone number.");
-        console.log("Keep this code private.\n");
     } catch (e) {
         pairingRequested.delete(sock);
-        console.error(`WhatsApp pairing code could not be generated: ${e.message}`);
+        console.error(`WhatsApp QR pairing could not be started: ${e.message}`);
         global.logger.error({ error: e.message }, "Pair error");
     }
 }
@@ -275,13 +275,13 @@ async function LIORA() {
         }
     };
     global.__requestPairingCode = async () => {
-        if (!state.creds.registered && pairingNumber) {
-            await pair(global.sock, pairingNumber);
+        if (!state.creds.registered) {
+            await pair(global.sock);
         }
     };
 
-    if (!state.creds.registered && pairingNumber) {
-        await pair(global.sock, pairingNumber);
+    if (!state.creds.registered) {
+        await pair(global.sock);
     }
 
     const evt = new EventManager();
