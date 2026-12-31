@@ -86,10 +86,18 @@ export function naruyaizumi(connectionOptions) {
     // WhatsApp rejects quoted sends into @lid chats when the quoted stanza
     // carries PN addressing (bad-request). Strip `quoted` for LID targets.
     const originalSendMessage = sock.sendMessage.bind(sock);
+    const jidDomain = (jid) => String(jid || "").split("@")[1] || "";
     sock.sendMessage = (jid, content, options) => {
-        if (typeof jid === "string" && jid.endsWith("@lid") && options?.quoted) {
+        const quotedJid = options?.quoted?.key?.remoteJid || options?.quoted?.chat || "";
+        if (quotedJid && jidDomain(jid) !== jidDomain(quotedJid)) {
             const { quoted, ...rest } = options;
             return originalSendMessage(jid, content, rest);
+        }
+        if (content?.react?.key) {
+            const reactJid = content.react.key.remoteJid || "";
+            if (reactJid && jidDomain(jid) !== jidDomain(reactJid)) {
+                return Promise.resolve({ key: { id: "zao-skip-react" } });
+            }
         }
         return originalSendMessage(jid, content, options);
     };

@@ -379,11 +379,9 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection 
     }
 
     if (lastDisconnect?.error) {
-        if (reason === DisconnectReason.loggedOut || reason === DisconnectReason.badSession) {
-            global.logger?.error("Session invalid - please re-authenticate");
-        } else {
-            tryRecover();
-        }
+        // loggedOut/badSession go through tryRecover's hardStop path (delete
+        // stored session + exit) instead of hanging with a dead socket.
+        tryRecover();
     }
 
     global.timestamp.connect = new Date();
