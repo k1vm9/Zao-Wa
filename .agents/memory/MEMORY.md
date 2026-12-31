@@ -1,0 +1,7 @@
+- [Loop command behavior](loop-command.md) — distinguish seconds from minutes and keep loop output exclusive while it runs.
+- [Ahwe message limit](ahwe-message-limit.md) — keep the command's one-message cap explicit as `1`; do not turn it into repeated delivery.
+- [Bun syntax checks](bun-syntax-checks.md) — use the bundler in no-bundle mode to check syntax without starting the entrypoint.
+- [WhatsApp pairing readiness](baileys-pairing-readiness.md) — avoid gating pairing on a socket readiness flag that stayed closed in this runtime.
+- [Arabic AI tone](arabic-ai-tone.md) — preserve dialect matching, respectful tone mirroring, and a distinct appreciative style for the verified owner.
+- [Bot admin access policy](bot-admin-access-policy.md) — bot owners manage the bot, group admins manage groups, and the primary owner cannot be targeted.
+- [نطاق أمر لاست](last-command-scope.md) — يعرض فهرس المحادثات الكامل دون نصوص الرسائل.
