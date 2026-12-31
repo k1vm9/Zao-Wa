@@ -143,6 +143,17 @@ const logger = () => {
 
 const pairingRequested = new WeakSet();
 
+// A session counts as paired if Baileys flagged it, we saw isNewLogin this
+// process, or creds carry a real account name (pairing-code requests leave
+// the placeholder name "~"; configureSuccessfulPairing sets the real name).
+function isPairedCreds(creds) {
+    return Boolean(
+        creds?.registered ||
+            global.__zaoPaired ||
+            (creds?.me?.name && creds.me.name !== "~")
+    );
+}
+
 async function pair(sock) {
     if (!sock || pairingRequested.has(sock)) return;
     pairingRequested.add(sock);
@@ -250,7 +261,7 @@ async function LIORA() {
     // fresh socket on the login path (and get it terminated). Always start
     // unregistered sockets from a clean registration state. pairingCode is
     // kept on purpose: pair() reuses it so a printed code stays valid.
-    if (!state.creds.registered) {
+    if (!isPairedCreds(state.creds)) {
         state.creds.me = null;
     }
 
@@ -272,17 +283,17 @@ async function LIORA() {
     // reconnected socket must drop the stale creds.me (it would take the
     // login path and get terminated) and request a fresh pairing code.
     global.__resetPairingState = () => {
-        if (!state.creds.registered) {
+        if (!isPairedCreds(state.creds)) {
             state.creds.me = null;
         }
     };
     global.__requestPairingCode = async () => {
-        if (!state.creds.registered) {
+        if (!isPairedCreds(state.creds)) {
             await pair(global.sock);
         }
     };
 
-    if (!state.creds.registered) {
+    if (!isPairedCreds(state.creds)) {
         await pair(global.sock);
     }
 

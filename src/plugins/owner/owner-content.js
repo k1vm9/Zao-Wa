@@ -5,7 +5,7 @@
  * relative to the project root) and sends it split into chunks.
  */
 
-import { readFileSync, statSync } from "node:fs";
+import { closeSync, openSync, readSync, statSync } from "node:fs";
 import { isAbsolute, resolve } from "node:path";
 
 const MAX_READ_BYTES = 512 * 1024;
@@ -35,10 +35,19 @@ let handler = async (m, { text, usedPrefix }) => {
     if (!stats.isFile()) return m.reply(ERRORS.not_a_file);
 
     let buffer;
+    let fd;
     try {
-        buffer = readFileSync(filePath).subarray(0, MAX_READ_BYTES);
+        fd = openSync(filePath, "r");
+        buffer = Buffer.alloc(Math.min(stats.size, MAX_READ_BYTES));
+        readSync(fd, buffer, 0, buffer.length, 0);
     } catch {
         return m.reply(ERRORS.unreadable);
+    } finally {
+        if (fd !== undefined) {
+            try {
+                closeSync(fd);
+            } catch {}
+        }
     }
 
     if (buffer.includes(0)) return m.reply(ERRORS.binary);

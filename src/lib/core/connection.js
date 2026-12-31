@@ -314,6 +314,15 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection 
             global.__reconnect.cooldownUntil = Date.now() + 5 * 60_000;
             global.__reconnect.attempts = 0;
             global.logger?.warn("Max reconnect attempts reached - cooling down for 5 minutes");
+            // Schedule the retry: without this nothing reschedules after the
+            // cooldown if the dead socket emits no further events.
+            global.__reconnect.timer = setTimeout(() => {
+                global.__reconnect.timer = null;
+                tryRecover();
+            }, 5 * 60_000 + 1000);
+            if (typeof global.__reconnect.timer?.unref === "function") {
+                global.__reconnect.timer.unref();
+            }
             return;
         }
 
@@ -326,11 +335,9 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection 
                     global.__resetPairingState?.();
                 } catch {}
                 await global.reloadHandler(true);
-                if (reason === DisconnectReason.timedOut) {
-                    try {
-                        await global.__requestPairingCode?.();
-                    } catch {}
-                }
+                try {
+                    await global.__requestPairingCode?.();
+                } catch {}
                 global.__reconnect.attempts += 1;
                 global.__reconnect.lastAt = Date.now();
             } catch {
@@ -341,7 +348,14 @@ export async function handleDisconnect({ lastDisconnect, isNewLogin, connection 
         }, delay);
     };
 
-    if (isNewLogin) global.sock.isInit = true;
+    if (isNewLogin) {
+        if (global.sock) global.sock.isInit = true;
+        // Official Baileys may leave creds.registered false after pairing;
+        // set it ourselves so resets/persistence treat this session as paired.
+        const creds = global.sock?.authState?.creds;
+        if (creds) creds.registered = true;
+        global.__zaoPaired = true;
+    }
 
     switch (connection) {
         case "connecting":
